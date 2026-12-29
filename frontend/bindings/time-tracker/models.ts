@@ -32,6 +32,11 @@ export interface Settings {
     "autoResume": boolean;
     "hotkey": string;
     "startWithWindows": boolean;
+
+    /**
+     * "ru" or "en"
+     */
+    "language": string;
 }
 
 /**
@@ -58,6 +63,11 @@ export interface State {
      * HotkeyError explains why the saved hotkey is not active; empty when it is.
      */
     "hotkeyError": string;
+
+    /**
+     * Language is "ru" or "en", as in Settings.
+     */
+    "language": string;
 }
 
 export interface TaskTotal {

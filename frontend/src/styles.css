@@ -749,6 +749,14 @@ kbd {
   gap: 20px;
 }
 
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+
 .switch {
   display: flex;
   align-items: flex-start;

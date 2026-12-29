@@ -20,21 +20,30 @@ assert.equal(formatClock(0), "0:00:00");
 assert.equal(formatClock(3723.9), "1:02:03");
 assert.equal(formatClock(-5), "0:00:00");
 assert.equal(formatClock(36000), "10:00:00");
-assert.equal(formatHM(3723), "1:02");
-for (const [seconds, duration, compact] of [
-  [0, "0 мин", "0:00"],
-  [0.9, "0 мин", "0:00"],
-  [1, "1 с", "1 с"],
-  [59, "59 с", "59 с"],
-  [59.9, "59 с", "59 с"],
-  [60, "1 мин", "0:01"],
-  [61, "1 мин", "0:01"],
+assert.equal(formatHM(3723, "ru"), "1:02");
+assert.equal(formatHM(3723, "en"), "1:02");
+for (const [lang, seconds, duration, compact] of [
+  ["ru", 0, "0 мин", "0:00"],
+  ["ru", 0.9, "0 мин", "0:00"],
+  ["ru", 1, "1 с", "1 с"],
+  ["ru", 59, "59 с", "59 с"],
+  ["ru", 59.9, "59 с", "59 с"],
+  ["ru", 60, "1 мин", "0:01"],
+  ["ru", 61, "1 мин", "0:01"],
+  ["en", 0, "0 min", "0:00"],
+  ["en", 1, "1 s", "1 s"],
+  ["en", 59, "59 s", "59 s"],
+  ["en", 60, "1 min", "0:01"],
+  ["en", 61, "1 min", "0:01"],
 ]) {
-  assert.equal(formatDuration(seconds), duration);
-  assert.equal(formatHM(seconds), compact);
+  assert.equal(formatDuration(seconds, lang), duration);
+  assert.equal(formatHM(seconds, lang), compact);
 }
-assert.equal(formatDuration(720), "12 мин");
-assert.equal(formatDuration(3723), "1 ч 02 мин");
+assert.equal(formatDuration(720, "ru"), "12 мин");
+assert.equal(formatDuration(3723, "ru"), "1 ч 02 мин");
+assert.equal(formatDuration(720, "en"), "12 min");
+assert.equal(formatDuration(3723, "en"), "1 h 02 min");
+assert.equal(formatDuration(36000, "en"), "10 h 00 min");
 
 assert.equal(liveSeconds(100, 1000, 6000, true), 105);
 assert.equal(liveSeconds(100, 1000, 6000, false), 100);

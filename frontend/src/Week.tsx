@@ -7,7 +7,7 @@ import {
   type TaskTotal,
   type WeekSummary,
 } from "../bindings/time-tracker";
-import { TASKS_DATALIST, errorText, taskLabel, timeOfDay } from "./shared";
+import { errorText, useT, type Dict } from "./i18n";
 import {
   dateKey,
   defaultRange,
@@ -21,9 +21,7 @@ import {
   parseDateTime,
 } from "./time";
 
-const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const dayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
-const fullDay = new Intl.DateTimeFormat("ru", { weekday: "long", day: "numeric", month: "long" });
+export const TASKS_DATALIST = "recent-tasks";
 
 export function WeekView(props: {
   state: State;
@@ -34,6 +32,7 @@ export function WeekView(props: {
   onError: (e: unknown) => void;
 }) {
   const { state, now, offset, day, onNavigate, onError } = props;
+  const t = useT();
   const [week, setWeek] = useState<WeekSummary | null>(null);
   const [daySummary, setDaySummary] = useState<DaySummary | null>(null);
   const [editing, setEditing] = useState<{ session: Session; create: boolean } | null>(null);
@@ -67,21 +66,23 @@ export function WeekView(props: {
   const total = offset === 0 ? liveSeconds(state.weekSeconds, state.asOf, now, state.running) : week.totalSeconds;
   // The one-hour floor keeps a day with a few minutes from drawing a full bar.
   const longest = Math.max(...days.map((d) => d.seconds), 3600);
-  const range = dayMonth.formatRange(parseDateKey(days[0].date), parseDateKey(days[6].date));
+  const range = t.dayMonth.formatRange(parseDateKey(days[0].date), parseDateKey(days[6].date));
 
   return (
     <div className="view">
       <div className="week-head">
-        <button className="icon-button" aria-label="Предыдущая неделя" onClick={() => onNavigate(offset - 1, null)}>
+        <button className="icon-button" aria-label={t.previousWeek} onClick={() => onNavigate(offset - 1, null)}>
           <Chevron direction="left" />
         </button>
         <div className="week-title">
-          <p className="week-total">{formatDuration(total)}</p>
-          <p className="muted">{offset === 0 ? `Эта неделя · ${range}` : offset === -1 ? `Прошлая неделя · ${range}` : range}</p>
+          <p className="week-total">{formatDuration(total, t.lang)}</p>
+          <p className="muted">
+            {offset === 0 ? `${t.thisWeek} · ${range}` : offset === -1 ? `${t.lastWeek} · ${range}` : range}
+          </p>
         </div>
         <button
           className="icon-button"
-          aria-label="Следующая неделя"
+          aria-label={t.nextWeek}
           disabled={offset >= 0}
           onClick={() => onNavigate(offset + 1, null)}
         >
@@ -89,20 +90,20 @@ export function WeekView(props: {
         </button>
       </div>
 
-      <div className="chart" role="group" aria-label="Время по дням">
+      <div className="chart" role="group" aria-label={t.timeByDay}>
         {days.map((d, i) => (
           <button
             key={d.date}
             className={d.date === today ? "bar-column today" : "bar-column"}
             aria-pressed={d.date === day}
-            aria-label={`${fullDay.format(parseDateKey(d.date))}: ${formatDuration(d.seconds)}`}
+            aria-label={`${t.fullDay.format(parseDateKey(d.date))}: ${formatDuration(d.seconds, t.lang)}`}
             onClick={() => onNavigate(offset, d.date === day ? null : d.date)}
           >
-            <span className="bar-value">{d.seconds >= 1 ? formatHM(d.seconds) : ""}</span>
+            <span className="bar-value">{d.seconds >= 1 ? formatHM(d.seconds, t.lang) : ""}</span>
             <span className="bar-track">
               <span className="bar" style={{ height: `${(d.seconds / longest) * 100}%` }} />
             </span>
-            <span className="bar-day">{WEEKDAYS[i]}</span>
+            <span className="bar-day">{t.weekdays[i]}</span>
             <span className="bar-date">{parseDateKey(d.date).getDate()}</span>
           </button>
         ))}
@@ -111,9 +112,9 @@ export function WeekView(props: {
       {day ? (
         <>
           <div className="section-head">
-            <h2 className="section-title">{fullDay.format(parseDateKey(day))}</h2>
+            <h2 className="section-title">{t.fullDay.format(parseDateKey(day))}</h2>
             <button className="link" onClick={() => onNavigate(offset, null)}>
-              Вся неделя
+              {t.wholeWeek}
             </button>
           </div>
           {daySummary?.date === day && (
@@ -122,10 +123,10 @@ export function WeekView(props: {
               <TaskList
                 tasks={daySummary.tasks ?? []}
                 total={day === today ? liveToday : daySummary.totalSeconds}
-                empty="В этот день записей нет"
+                empty={t.emptyDay}
               />
               <div className="section-head">
-                <h2 className="section-title">Сессии</h2>
+                <h2 className="section-title">{t.sessions}</h2>
                 {/* The backend rejects sessions that end in the future. */}
                 {day <= today && (
                   <button
@@ -135,7 +136,7 @@ export function WeekView(props: {
                       setEditing({ session: { id: 0, task: "", start, end }, create: true });
                     }}
                   >
-                    + Добавить
+                    + {t.add}
                   </button>
                 )}
               </div>
@@ -144,12 +145,18 @@ export function WeekView(props: {
                   <ul className="list">
                     {(daySummary.sessions ?? []).map((s) => (
                       <li key={s.id}>
-                        <button className="session" onClick={() => setEditing({ session: s, create: false })} aria-label={sessionLabel(s, day, now)}>
+                        <button
+                          className="session"
+                          onClick={() => setEditing({ session: s, create: false })}
+                          aria-label={sessionLabel(s, day, now, t)}
+                        >
                           <span className="session-time">
-                            {sessionTime(s.start, day)} – {s.end ? sessionTime(s.end, day) : "сейчас"}
+                            {sessionTime(s.start, day, t)} – {s.end ? sessionTime(s.end, day, t) : t.untilNow}
                           </span>
-                          <span className="session-task">{taskLabel(s.task)}</span>
-                          <span className="session-duration">{formatHM(((s.end || now) - s.start) / 1000)}</span>
+                          <span className="session-task">{s.task || t.noTask}</span>
+                          <span className="session-duration">
+                            {formatHM(((s.end || now) - s.start) / 1000, t.lang)}
+                          </span>
                           <Chevron direction="right" />
                         </button>
                       </li>
@@ -162,8 +169,8 @@ export function WeekView(props: {
         </>
       ) : (
         <>
-          <h2 className="section-title">Задачи за неделю</h2>
-          <TaskList tasks={week.tasks ?? []} total={total} empty="За эту неделю записей нет" />
+          <h2 className="section-title">{t.weekTasks}</h2>
+          <TaskList tasks={week.tasks ?? []} total={total} empty={t.emptyWeek} />
         </>
       )}
 
@@ -173,24 +180,26 @@ export function WeekView(props: {
 }
 
 // A session listed under a day may start or end on a neighbouring one.
-function sessionTime(ms: number, day: string): string {
-  const time = timeOfDay.format(ms);
-  return dateKey(ms) === day ? time : `${dayMonth.format(ms)}, ${time}`;
+function sessionTime(ms: number, day: string, t: Dict): string {
+  const time = t.timeOfDay.format(ms);
+  return dateKey(ms) === day ? time : `${t.dayMonth.format(ms)}, ${time}`;
 }
 
-function sessionLabel(s: Session, day: string, now: number): string {
-  const end = s.end ? sessionTime(s.end, day) : "сейчас";
-  return `${taskLabel(s.task)}, ${sessionTime(s.start, day)} – ${end}, ${formatDuration(((s.end || now) - s.start) / 1000)}. Изменить`;
+function sessionLabel(s: Session, day: string, now: number, t: Dict): string {
+  const end = s.end ? sessionTime(s.end, day, t) : t.untilNow;
+  const duration = formatDuration(((s.end || now) - s.start) / 1000, t.lang);
+  return `${s.task || t.noTask}, ${sessionTime(s.start, day, t)} – ${end}, ${duration}. ${t.edit}`;
 }
 
 function TaskList({ tasks, total, empty }: { tasks: TaskTotal[]; total: number; empty: string }) {
+  const dict = useT();
   if (tasks.length === 0) return <p className="empty">{empty}</p>;
   return (
     <ul className="list">
       {tasks.map((t) => (
         <li key={t.task} className="task">
-          <span className="task-name">{taskLabel(t.task)}</span>
-          <span className="task-time">{formatDuration(t.seconds)}</span>
+          <span className="task-name">{t.task || dict.noTask}</span>
+          <span className="task-time">{formatDuration(t.seconds, dict.lang)}</span>
           <span className="task-share" aria-hidden="true">
             <span style={{ width: `${Math.min(100, (t.seconds / Math.max(total, 1)) * 100)}%` }} />
           </span>
@@ -215,6 +224,7 @@ const toMoment = (ms: number): Moment => ({ date: formatDate(ms), time: formatTi
 // Text fields instead of datetime-local, which follows the Windows locale (12/28/2026 11:54 AM).
 function MomentField(props: { label: string; value: Moment; checked: boolean; onChange: (value: Moment) => void }) {
   const { label, value, onChange } = props;
+  const t = useT();
   const invalid = props.checked && parseDateTime(value.date, value.time) === null;
   return (
     <div className="field" role="group" aria-label={label}>
@@ -222,9 +232,9 @@ function MomentField(props: { label: string; value: Moment; checked: boolean; on
       <div className="moment">
         <input
           className="input"
-          aria-label={`${label}: дата, ДД.ММ.ГГГГ`}
+          aria-label={t.dateOf(label)}
           aria-invalid={invalid}
-          placeholder="ДД.ММ.ГГГГ"
+          placeholder={t.dateFormat}
           inputMode="numeric"
           maxLength={10}
           value={value.date}
@@ -232,9 +242,9 @@ function MomentField(props: { label: string; value: Moment; checked: boolean; on
         />
         <input
           className="input time"
-          aria-label={`${label}: время, ЧЧ:ММ`}
+          aria-label={t.timeOf(label)}
           aria-invalid={invalid}
-          placeholder="ЧЧ:ММ"
+          placeholder={t.timeFormat}
           inputMode="numeric"
           maxLength={5}
           value={value.time}
@@ -247,6 +257,7 @@ function MomentField(props: { label: string; value: Moment; checked: boolean; on
 
 function SessionDialog(props: { session: Session; create: boolean; onClose: () => void }) {
   const { session, create, onClose } = props;
+  const t = useT();
   const running = !create && session.end === 0;
   const [task, setTask] = useState(session.task);
   const [start, setStart] = useState(() => toMoment(session.start));
@@ -261,7 +272,7 @@ function SessionDialog(props: { session: Session; create: boolean; onClose: () =
     if (dialog && !dialog.open) dialog.showModal();
   };
 
-  const run = (action: Promise<void>) => action.then(onClose, (e) => setError(errorText(e)));
+  const run = (action: Promise<void>) => action.then(onClose, (e) => setError(errorText(e, t)));
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -269,7 +280,7 @@ function SessionDialog(props: { session: Session; create: boolean; onClose: () =
     const endMs = running ? 0 : editedDateTime(end.date, end.time, session.end);
     if (startMs === null || endMs === null) {
       setChecked(true);
-      setError(`${startMs === null ? "Начало" : "Конец"}: укажите дату как ДД.ММ.ГГГГ и время как ЧЧ:ММ`);
+      setError(t.invalidMoment(startMs === null ? t.startField : t.endField));
       return;
     }
     run(create ? Tracker.AddSession(task, startMs, endMs) : Tracker.UpdateSession(session.id, task, startMs, endMs));
@@ -284,28 +295,28 @@ function SessionDialog(props: { session: Session; create: boolean; onClose: () =
     <dialog ref={open} className="dialog" aria-labelledby="dialog-title" onClose={onClose}>
       <form onSubmit={save} noValidate>
         <h2 id="dialog-title" className="dialog-title">
-          {create ? "Новая сессия" : "Сессия"}
+          {create ? t.newSession : t.session}
         </h2>
         <label className="field">
-          <span>Задача</span>
+          <span>{t.task}</span>
           <input
             className="input"
             list={TASKS_DATALIST}
-            placeholder="Без задачи"
+            placeholder={t.noTask}
             value={task}
             maxLength={200}
             spellCheck={false}
             onChange={(e) => setTask(e.target.value)}
           />
         </label>
-        <MomentField label="Начало" value={start} checked={checked} onChange={edit(setStart)} />
+        <MomentField label={t.startField} value={start} checked={checked} onChange={edit(setStart)} />
         {running ? (
           <label className="field">
-            <span>Конец</span>
-            <input className="input" value="Идёт сейчас" disabled />
+            <span>{t.endField}</span>
+            <input className="input" value={t.stillRunning} disabled />
           </label>
         ) : (
-          <MomentField label="Конец" value={end} checked={checked} onChange={edit(setEnd)} />
+          <MomentField label={t.endField} value={end} checked={checked} onChange={edit(setEnd)} />
         )}
         {error && (
           <p className="form-error" role="alert">
@@ -315,27 +326,27 @@ function SessionDialog(props: { session: Session; create: boolean; onClose: () =
         <div className="row dialog-actions">
           {confirmDelete ? (
             <>
-              <span className="spacer">Удалить сессию?</span>
+              <span className="spacer">{t.confirmDelete}</span>
               <button type="button" className="button" onClick={() => setConfirmDelete(false)}>
-                Нет
+                {t.no}
               </button>
               <button type="button" className="button danger" onClick={() => run(Tracker.DeleteSession(session.id))}>
-                Удалить
+                {t.delete}
               </button>
             </>
           ) : (
             <>
               {!create && (
                 <button type="button" className="button danger-quiet" onClick={() => setConfirmDelete(true)}>
-                  Удалить
+                  {t.delete}
                 </button>
               )}
               <span className="spacer" />
               <button type="button" className="button" onClick={onClose}>
-                Отмена
+                {t.cancel}
               </button>
               <button type="submit" className="button primary">
-                {create ? "Добавить" : "Сохранить"}
+                {create ? t.add : t.save}
               </button>
             </>
           )}

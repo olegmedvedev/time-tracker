@@ -1,3 +1,10 @@
+export type Lang = "ru" | "en";
+
+const UNITS: Record<Lang, { h: string; min: string; s: string }> = {
+  ru: { h: "ч", min: "мин", s: "с" },
+  en: { h: "h", min: "min", s: "s" },
+};
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "1:02:03" */
@@ -8,21 +15,21 @@ export function formatClock(seconds: number): string {
 
 // Under a minute both minute-based formats fall back to seconds: "0 мин" after
 // 55 seconds of work reads as if the time was lost.
-const underMinute = (seconds: number) => (seconds >= 1 && seconds < 60 ? `${Math.floor(seconds)} с` : "");
+const underMinute = (seconds: number, lang: Lang) =>
+  seconds >= 1 && seconds < 60 ? `${Math.floor(seconds)} ${UNITS[lang].s}` : "";
 
 /** "1:02", "55 с" */
-export function formatHM(seconds: number): string {
+export function formatHM(seconds: number, lang: Lang): string {
   const minutes = Math.floor(Math.max(0, seconds) / 60);
-  if (underMinute(seconds)) return underMinute(seconds);
-  return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
+  return underMinute(seconds, lang) || `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
 }
 
-/** "1 ч 02 мин", "12 мин", "55 с" */
-export function formatDuration(seconds: number): string {
+/** "1 ч 02 мин", "12 мин", "55 с"; in English "1 h 02 min", "12 min", "55 s" */
+export function formatDuration(seconds: number, lang: Lang): string {
   const minutes = Math.floor(Math.max(0, seconds) / 60);
-  if (underMinute(seconds)) return underMinute(seconds);
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} ч ${pad(minutes % 60)} мин` : `${minutes} мин`;
+  const { h, min } = UNITS[lang];
+  return underMinute(seconds, lang) || (hours ? `${hours} ${h} ${pad(minutes % 60)} ${min}` : `${minutes} ${min}`);
 }
 
 /** A backend total that keeps growing while a session runs. */

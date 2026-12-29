@@ -149,6 +149,7 @@ func (s *store) recentTasks() ([]string, error) {
 
 func (s *store) loadSettings() (Settings, error) {
 	settings := defaultSettings
+	settings.Language = systemLanguage()
 	var raw string
 	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingsKey).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {

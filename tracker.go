@@ -39,6 +39,8 @@ type State struct {
 	IdleSince  int64  `json:"idleSince"`
 	// HotkeyError explains why the saved hotkey is not active; empty when it is.
 	HotkeyError string `json:"hotkeyError"`
+	// Language is "ru" or "en", as in Settings.
+	Language string `json:"language"`
 }
 
 type Settings struct {
@@ -46,6 +48,7 @@ type Settings struct {
 	AutoResume       bool   `json:"autoResume"`
 	Hotkey           string `json:"hotkey"`
 	StartWithWindows bool   `json:"startWithWindows"`
+	Language         string `json:"language"` // "ru" or "en"
 }
 
 var defaultSettings = Settings{IdleMinutes: defaultIdleMinutes, Hotkey: "Ctrl+Alt+T"}
@@ -384,6 +387,7 @@ func (t *Tracker) state(now time.Time) (State, error) {
 		WeekSeconds:  totalSeconds(sessions, monday, nextMonday, now),
 		AsOf:         now.UnixMilli(),
 		HotkeyError:  t.hotkeyError,
+		Language:     t.settings.Language,
 	}
 	if t.running != nil {
 		state.Running = true
@@ -516,6 +520,9 @@ func (t *Tracker) SaveSettings(settings Settings) (err error) {
 	settings.Hotkey = hotkey
 	if settings.IdleMinutes < 0 || settings.IdleMinutes > maxIdleMinutes {
 		return fmt.Errorf("idle minutes must be between 0 and %d", maxIdleMinutes)
+	}
+	if _, ok := trayTexts[settings.Language]; !ok {
+		return fmt.Errorf("unknown language %q", settings.Language)
 	}
 
 	t.saveMu.Lock()

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Tracker, type Settings } from "../bindings/time-tracker";
-import { errorText } from "./shared";
-import { hotkeyFromEvent } from "./time";
+import { errorText, languageNames, useT } from "./i18n";
+import { hotkeyFromEvent, type Lang } from "./time";
 
 export function SettingsView(props: {
   settings: Settings;
@@ -10,7 +10,9 @@ export function SettingsView(props: {
 }) {
   const [form, setForm] = useState(props.settings);
   const [idleMinutes, setIdleMinutes] = useState(String(props.settings.idleMinutes));
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const t = useT();
+  // Kept untranslated: saving may switch the language of this very screen.
+  const [status, setStatus] = useState<{ error?: unknown } | null>(null);
 
   const change = (patch: Partial<Settings>) => {
     setForm({ ...form, ...patch });
@@ -34,18 +36,18 @@ export function SettingsView(props: {
       props.onSaved(saved);
       setForm(saved);
       setIdleMinutes(String(saved.idleMinutes));
-      setStatus({ ok: true, text: "Сохранено" });
-    } catch (err) {
-      setStatus({ ok: false, text: errorText(err) });
+      setStatus({});
+    } catch (error) {
+      setStatus({ error });
     }
   };
 
   return (
     <form className="view settings" onSubmit={save}>
-      <h1 className="page-title">Настройки</h1>
+      <h1 className="page-title">{t.settings}</h1>
 
       <label className="field">
-        <span>Пауза при бездействии</span>
+        <span>{t.idlePause}</span>
         <span className="inline">
           <input
             className="input short"
@@ -61,9 +63,9 @@ export function SettingsView(props: {
               setStatus(null);
             }}
           />
-          мин
+          {t.minutes}
         </span>
-        <small id="idle-hint">Сколько ждать без клавиатуры и мыши, прежде чем остановить таймер. 0: не останавливать.</small>
+        <small id="idle-hint">{t.idleHint}</small>
       </label>
 
       <label className="switch">
@@ -74,13 +76,13 @@ export function SettingsView(props: {
           onChange={(e) => change({ autoResume: e.target.checked })}
         />
         <span>
-          Продолжать автоматически
-          <small>Когда вы возвращаетесь, таймер запускается сам, без вопроса.</small>
+          {t.autoResume}
+          <small>{t.autoResumeHint}</small>
         </span>
       </label>
 
       <label className="field">
-        <span>Горячая клавиша старт / стоп</span>
+        <span>{t.hotkey}</span>
         <input
           className="input"
           value={form.hotkey}
@@ -90,10 +92,10 @@ export function SettingsView(props: {
           onKeyDown={captureHotkey}
           onChange={(e) => change({ hotkey: e.target.value })}
         />
-        <small id="hotkey-hint">Нажмите сочетание с Ctrl или Alt: буква, цифра или F1–F24.</small>
+        <small id="hotkey-hint">{t.hotkeyFormat}</small>
         {props.hotkeyError && (
           <small className="warning" role="alert">
-            Сейчас не работает: {props.hotkeyError}
+            {t.hotkeyInactive(errorText(props.hotkeyError, t))}
           </small>
         )}
       </label>
@@ -105,18 +107,40 @@ export function SettingsView(props: {
           checked={form.startWithWindows}
           onChange={(e) => change({ startWithWindows: e.target.checked })}
         />
-        <span>Запускать вместе с Windows</span>
+        <span>{t.startWithWindows}</span>
       </label>
+
+      <div className="setting-row" role="group" aria-label={t.language}>
+        <span>{t.language}</span>
+        <span className="segmented">
+          {(Object.keys(languageNames) as Lang[]).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              lang={lang}
+              aria-pressed={form.language === lang}
+              onClick={() => change({ language: lang })}
+            >
+              {languageNames[lang]}
+            </button>
+          ))}
+        </span>
+      </div>
 
       <div className="row settings-actions">
         <button type="submit" className="button primary">
-          Сохранить
+          {t.save}
         </button>
-        {status && (
-          <span className={status.ok ? "saved" : "form-error"} role={status.ok ? "status" : "alert"}>
-            {status.text}
-          </span>
-        )}
+        {status &&
+          ("error" in status ? (
+            <span className="form-error" role="alert">
+              {errorText(status.error, t)}
+            </span>
+          ) : (
+            <span className="saved" role="status">
+              {t.saved}
+            </span>
+          ))}
       </div>
     </form>
   );

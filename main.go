@@ -107,18 +107,16 @@ func newTray(app *application.App, window *application.WebviewWindow, tracker *T
 	stoppedIcon, runningIcon := trayIcon(false), trayIcon(true)
 
 	menu := app.NewMenu()
-	toggleItem := menu.Add("Start").OnClick(func(*application.Context) {
+	toggleItem := menu.Add("").OnClick(func(*application.Context) {
 		if err := tracker.Toggle(); err != nil {
 			slog.Error("tray toggle", "error", err)
 		}
 	})
-	menu.Add("Open").OnClick(func(*application.Context) { showWindow(window) })
+	openItem := menu.Add("").OnClick(func(*application.Context) { showWindow(window) })
 	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) { app.Quit() })
+	quitItem := menu.Add("").OnClick(func(*application.Context) { app.Quit() })
 
 	tray := app.SystemTray.New()
-	tray.SetIcon(stoppedIcon)
-	tray.SetTooltip(appTitle)
 	tray.SetMenu(menu)
 	tray.OnClick(func() {
 		if window.IsVisible() && !window.IsMinimised() {
@@ -128,39 +126,45 @@ func newTray(app *application.App, window *application.WebviewWindow, tracker *T
 		}
 	})
 
-	wasRunning := false
-	return func(state State) {
+	var shown State
+	update := func(state State) {
 		tray.SetTooltip(tooltip(state))
-		if state.Running == wasRunning {
+		if state.Running == shown.Running && state.Language == shown.Language {
 			return
 		}
-		wasRunning = state.Running
-		label, icon := "Start", stoppedIcon
+		shown = state
+		text := trayTexts[state.Language]
+		label, icon := text.start, stoppedIcon
 		if state.Running {
-			label, icon = "Stop", runningIcon
+			label, icon = text.stop, runningIcon
 		}
 		tray.SetIcon(icon)
 		toggleItem.SetLabel(label)
+		openItem.SetLabel(text.open)
+		quitItem.SetLabel(text.quit)
 		menu.Update()
 	}
+	update(State{Language: tracker.settings.Language})
+	return update
 }
 
 func tooltip(state State) string {
-	status := "stopped"
+	text := trayTexts[state.Language]
+	status := text.stopped
 	switch {
 	case state.Running && state.Task != "":
 		status = state.Task
 	case state.Running:
-		status = "running"
+		status = text.running
 	case state.IdlePaused:
-		status = "paused while idle"
+		status = text.paused
 	}
 	const maxStatus = 80 // Windows cuts tooltips at 127 characters; keep room for the total.
 	if runes := []rune(status); len(runes) > maxStatus {
 		status = string(runes[:maxStatus]) + "…"
 	}
 	minutes := state.TodaySeconds / 60
-	return fmt.Sprintf("%s: %s\nToday %dh %02dm", appTitle, status, minutes/60, minutes%60)
+	return fmt.Sprintf("%s: %s\n"+text.today, appTitle, status, minutes/60, minutes%60)
 }
 
 func showWindow(window *application.WebviewWindow) {
