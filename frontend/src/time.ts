@@ -6,15 +6,21 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-/** "1:02" */
+// Under a minute both minute-based formats fall back to seconds: "0 мин" after
+// 55 seconds of work reads as if the time was lost.
+const underMinute = (seconds: number) => (seconds >= 1 && seconds < 60 ? `${Math.floor(seconds)} с` : "");
+
+/** "1:02", "55 с" */
 export function formatHM(seconds: number): string {
   const minutes = Math.floor(Math.max(0, seconds) / 60);
+  if (underMinute(seconds)) return underMinute(seconds);
   return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
 }
 
-/** "1 ч 02 мин", "12 мин" */
+/** "1 ч 02 мин", "12 мин", "55 с" */
 export function formatDuration(seconds: number): string {
   const minutes = Math.floor(Math.max(0, seconds) / 60);
+  if (underMinute(seconds)) return underMinute(seconds);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} ч ${pad(minutes % 60)} мин` : `${minutes} мин`;
 }

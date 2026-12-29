@@ -21,8 +21,18 @@ assert.equal(formatClock(3723.9), "1:02:03");
 assert.equal(formatClock(-5), "0:00:00");
 assert.equal(formatClock(36000), "10:00:00");
 assert.equal(formatHM(3723), "1:02");
-assert.equal(formatHM(59), "0:00");
-assert.equal(formatDuration(59), "0 мин");
+for (const [seconds, duration, compact] of [
+  [0, "0 мин", "0:00"],
+  [0.9, "0 мин", "0:00"],
+  [1, "1 с", "1 с"],
+  [59, "59 с", "59 с"],
+  [59.9, "59 с", "59 с"],
+  [60, "1 мин", "0:01"],
+  [61, "1 мин", "0:01"],
+]) {
+  assert.equal(formatDuration(seconds), duration);
+  assert.equal(formatHM(seconds), compact);
+}
 assert.equal(formatDuration(720), "12 мин");
 assert.equal(formatDuration(3723), "1 ч 02 мин");
 

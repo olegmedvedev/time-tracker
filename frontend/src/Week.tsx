@@ -98,7 +98,7 @@ export function WeekView(props: {
             aria-label={`${fullDay.format(parseDateKey(d.date))}: ${formatDuration(d.seconds)}`}
             onClick={() => onNavigate(offset, d.date === day ? null : d.date)}
           >
-            <span className="bar-value">{d.seconds >= 60 ? formatHM(d.seconds) : ""}</span>
+            <span className="bar-value">{d.seconds >= 1 ? formatHM(d.seconds) : ""}</span>
             <span className="bar-track">
               <span className="bar" style={{ height: `${(d.seconds / longest) * 100}%` }} />
             </span>
