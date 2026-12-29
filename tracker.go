@@ -50,10 +50,13 @@ type Settings struct {
 
 var defaultSettings = Settings{IdleMinutes: defaultIdleMinutes, Hotkey: "Ctrl+Alt+T"}
 
+var errNeedsEnd = errors.New("a finished session needs an end time")
+
 type idlePause struct {
-	task     string
-	since    int64
-	returned bool
+	sessionID int64
+	task      string
+	since     int64
+	returned  bool
 }
 
 // Tracker is the service bound to the frontend.
@@ -175,7 +178,11 @@ func (t *Tracker) notify() {
 func (t *Tracker) pauseIfIdle(now, lastInput time.Time) error {
 	since, idle := idleSince(now, t.lastPoll, lastInput, t.settings.IdleMinutes)
 	if idle && t.running != nil {
-		pause := &idlePause{task: t.running.Task, since: max(since.UnixMilli(), t.running.Start)}
+		pause := &idlePause{
+			sessionID: t.running.ID,
+			task:      t.running.Task,
+			since:     max(since.UnixMilli(), t.running.Start),
+		}
 		if err := t.finish(since); err != nil {
 			return err
 		}
@@ -195,7 +202,7 @@ func (t *Tracker) start(task string, now time.Time) error {
 			return err
 		}
 	}
-	session, err := t.store.insert(task, now)
+	session, err := t.store.insert(Session{Task: task, Start: now.UnixMilli()}, now)
 	if err != nil {
 		return err
 	}
@@ -219,6 +226,31 @@ func (t *Tracker) finish(end time.Time) error {
 	}
 	t.running = nil
 	t.notify()
+	return nil
+}
+
+// validate checks the times of a session about to be written. An end of 0 means
+// it runs until now.
+func (t *Tracker) validate(session Session, now time.Time) error {
+	end := session.End
+	if end == 0 {
+		end = now.UnixMilli()
+	}
+	if end > now.UnixMilli() {
+		return errors.New("a session cannot end in the future")
+	}
+	if session.Start <= 0 || session.Start >= end {
+		return errors.New("a session must start before it ends")
+	}
+	neighbours, err := t.store.overlapping(session.Start, end)
+	if err != nil {
+		return err
+	}
+	for _, other := range neighbours {
+		if other.ID != session.ID {
+			return errors.New("the session overlaps another one")
+		}
+	}
 	return nil
 }
 
@@ -279,10 +311,53 @@ func (t *Tracker) toggle(now time.Time) error {
 func (t *Tracker) ResumeAfterIdle() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	now := wallNow()
+	if err := t.pauseIfIdle(now, now); err != nil {
+		return err
+	}
 	if t.idle == nil {
 		return nil
 	}
-	return t.start(t.idle.task, wallNow())
+	return t.start(t.idle.task, now)
+}
+
+// CountIdleAsWork undoes the idle pause: the paused session runs again with its
+// original start. It fails if another session was added inside the pause.
+func (t *Tracker) CountIdleAsWork() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := wallNow()
+	if err := t.pauseIfIdle(now, now); err != nil {
+		return err
+	}
+	if t.idle == nil {
+		return errors.New("there is no idle pause to count")
+	}
+	found, err := t.store.query(`WHERE id = ?`, t.idle.sessionID)
+	if err != nil {
+		return err
+	}
+	// The paused session is gone if it had no length or the user deleted it.
+	session := Session{Task: t.idle.task, Start: t.idle.since}
+	if len(found) > 0 {
+		session = found[0]
+		session.End = 0
+	}
+	if err := t.validate(session, now); err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		err = t.store.update(session, now)
+	} else {
+		session, err = t.store.insert(session, now)
+	}
+	if err != nil {
+		return err
+	}
+	t.running = &session
+	t.idle = nil
+	t.notify()
+	return nil
 }
 
 func (t *Tracker) DismissIdle() {
@@ -372,6 +447,25 @@ func (t *Tracker) DeleteSession(id int64) error {
 	return nil
 }
 
+// AddSession records finished work after the fact; start and end are Unix milliseconds.
+func (t *Tracker) AddSession(task string, start, end int64) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if end == 0 {
+		return errNeedsEnd
+	}
+	now := wallNow()
+	session := Session{Task: strings.TrimSpace(task), Start: start, End: end}
+	if err := t.validate(session, now); err != nil {
+		return err
+	}
+	if _, err := t.store.insert(session, now); err != nil {
+		return err
+	}
+	t.notify()
+	return nil
+}
+
 // UpdateSession takes Unix milliseconds. An end of 0 keeps the running session
 // running and is rejected for any other session.
 func (t *Tracker) UpdateSession(id int64, task string, start, end int64) error {
@@ -380,32 +474,15 @@ func (t *Tracker) UpdateSession(id int64, task string, start, end int64) error {
 	now := wallNow()
 	isRunning := t.running != nil && t.running.ID == id
 	if end == 0 && !isRunning {
-		return errors.New("a finished session needs an end time")
-	}
-	effectiveEnd := end
-	if end == 0 {
-		effectiveEnd = now.UnixMilli()
-	}
-	if effectiveEnd > now.UnixMilli() {
-		return errors.New("a session cannot end in the future")
-	}
-	if start <= 0 || start >= effectiveEnd {
-		return errors.New("a session must start before it ends")
+		return errNeedsEnd
 	}
 	if _, err := t.store.session(id); err != nil {
 		return err
 	}
-	neighbours, err := t.store.overlapping(start, effectiveEnd)
-	if err != nil {
+	updated := Session{ID: id, Task: strings.TrimSpace(task), Start: start, End: end}
+	if err := t.validate(updated, now); err != nil {
 		return err
 	}
-	for _, other := range neighbours {
-		if other.ID != id {
-			return errors.New("the session overlaps another one")
-		}
-	}
-
-	updated := Session{ID: id, Task: strings.TrimSpace(task), Start: start, End: end}
 	if err := t.store.update(updated, now); err != nil {
 		return err
 	}

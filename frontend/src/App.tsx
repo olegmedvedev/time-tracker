@@ -27,7 +27,8 @@ export default function App() {
   const [view, setView] = useState<View>("now");
   const [weekOffset, setWeekOffset] = useState(0);
   const [day, setDay] = useState<string | null>(null);
-  const now = useNow(state?.running ?? false);
+  // The idle prompt shows how long the user has been away, so it ticks too.
+  const now = useNow((state?.running || state?.idlePaused) ?? false);
 
   const onError = (e: unknown) => setError(errorText(e));
 
@@ -79,7 +80,7 @@ export default function App() {
         </button>
       </header>
 
-      {state.idlePaused && <IdlePrompt state={state} onError={onError} />}
+      {state.idlePaused && <IdlePrompt state={state} now={now} onError={onError} />}
       {error && <ErrorBar text={error} onClose={() => setError("")} />}
 
       {view === "now" && (
@@ -132,22 +133,25 @@ function ErrorBar({ text, onClose }: { text: string; onClose: () => void }) {
   );
 }
 
-function IdlePrompt({ state, onError }: { state: State; onError: (e: unknown) => void }) {
+function IdlePrompt({ state, now, onError }: { state: State; now: number; onError: (e: unknown) => void }) {
   return (
     <section className="idle" role="alertdialog" aria-labelledby="idle-title" aria-describedby="idle-text">
       <p id="idle-title" className="idle-title">
-        Пауза с {timeOfDay.format(state.idleSince)}
+        Вас не было {formatDuration((now - state.idleSince) / 1000)}
       </p>
       <p id="idle-text" className="idle-text">
-        Не было активности, таймер остановлен. Продолжить
+        Таймер на паузе с {timeOfDay.format(state.idleSince)}. Продолжить
         {state.idleTask ? <> «{state.idleTask}»</> : " работу"}?
       </p>
-      <div className="row">
+      <div className="idle-actions">
         <button className="button primary" autoFocus onClick={() => Tracker.ResumeAfterIdle().catch(onError)}>
           Продолжить
         </button>
         <button className="button" onClick={() => Tracker.DismissIdle().catch(onError)}>
           Не нужно
+        </button>
+        <button className="button wide" onClick={() => Tracker.CountIdleAsWork().catch(onError)}>
+          Засчитать отсутствие как работу
         </button>
       </div>
     </section>

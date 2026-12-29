@@ -9,6 +9,7 @@ const errorTranslations: [RegExp, string][] = [
   [/unknown modifier/, "Неизвестный модификатор: используйте Ctrl, Alt, Shift"],
   [/already registered/, "Это сочетание уже занято другим приложением"],
   [/not supported as a global shortcut/, "Эту клавишу нельзя использовать в глобальном сочетании"],
+  [/no idle pause to count/, "Пауза уже снята, засчитывать нечего"],
   [/idle minutes must be between/, "Минуты бездействия: от 0 до 1440"],
 ];
 

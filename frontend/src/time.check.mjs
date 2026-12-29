@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   dateKey,
+  defaultRange,
   formatClock,
   formatDuration,
   formatHM,
@@ -81,6 +82,32 @@ assert.equal(editedDateTime("28.12.2026", "12:34", noon), noon);
 assert.equal(editedDateTime("28.12.2026", "12:40", noon), at(2026, 11, 28, 12, 40));
 assert.equal(editedDateTime("27.12.2026", "12:34", noon), at(2026, 11, 27, 12, 34));
 assert.equal(editedDateTime("31.02.2026", "12:34", noon), null);
+
+// Past day: 09:00 when empty, otherwise right after the last session, rounded up to the minute.
+assert.deepEqual(defaultRange("2026-12-24", [], noon), [at(2026, 11, 24, 9), at(2026, 11, 24, 10)]);
+assert.deepEqual(
+  defaultRange("2026-12-24", [{ start: at(2026, 11, 24, 8), end: at(2026, 11, 24, 12, 0, 30) }], noon),
+  [at(2026, 11, 24, 12, 1), at(2026, 11, 24, 13, 1)],
+);
+// Today: the hour before now ...
+assert.deepEqual(defaultRange("2026-12-28", [], noon), [at(2026, 11, 28, 11, 34), at(2026, 11, 28, 12, 34)]);
+// ... shortened by a session that ended within it ...
+assert.deepEqual(
+  defaultRange("2026-12-28", [{ start: at(2026, 11, 28, 9), end: at(2026, 11, 28, 12, 10, 5) }], noon),
+  [at(2026, 11, 28, 12, 11), at(2026, 11, 28, 12, 34)],
+);
+// ... and ending where the running session starts.
+assert.deepEqual(
+  defaultRange(
+    "2026-12-28",
+    [
+      { start: at(2026, 11, 28, 9), end: at(2026, 11, 28, 10) },
+      { start: at(2026, 11, 28, 12, 20, 40), end: 0 },
+    ],
+    noon,
+  ),
+  [at(2026, 11, 28, 11, 20), at(2026, 11, 28, 12, 20)],
+);
 
 const key = (code, mods = {}) => ({ ctrlKey: false, altKey: false, shiftKey: false, code, ...mods });
 assert.equal(hotkeyFromEvent(key("KeyT", { ctrlKey: true, altKey: true })), "Ctrl+Alt+T");

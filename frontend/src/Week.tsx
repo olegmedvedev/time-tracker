@@ -10,6 +10,7 @@ import {
 import { TASKS_DATALIST, errorText, taskLabel, timeOfDay } from "./shared";
 import {
   dateKey,
+  defaultRange,
   editedDateTime,
   formatDate,
   formatDuration,
@@ -35,7 +36,7 @@ export function WeekView(props: {
   const { state, now, offset, day, onNavigate, onError } = props;
   const [week, setWeek] = useState<WeekSummary | null>(null);
   const [daySummary, setDaySummary] = useState<DaySummary | null>(null);
-  const [editing, setEditing] = useState<Session | null>(null);
+  const [editing, setEditing] = useState<{ session: Session; create: boolean } | null>(null);
 
   // Every state event (a change, or the 30 s refresh) may have moved the numbers.
   useEffect(() => {
@@ -123,13 +124,27 @@ export function WeekView(props: {
                 total={day === today ? liveToday : daySummary.totalSeconds}
                 empty="В этот день записей нет"
               />
+              <div className="section-head">
+                <h2 className="section-title">Сессии</h2>
+                {/* The backend rejects sessions that end in the future. */}
+                {day <= today && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      const [start, end] = defaultRange(day, daySummary.sessions ?? [], Date.now());
+                      setEditing({ session: { id: 0, task: "", start, end }, create: true });
+                    }}
+                  >
+                    + Добавить
+                  </button>
+                )}
+              </div>
               {(daySummary.sessions ?? []).length > 0 && (
                 <>
-                  <h2 className="section-title">Сессии</h2>
                   <ul className="list">
                     {(daySummary.sessions ?? []).map((s) => (
                       <li key={s.id}>
-                        <button className="session" onClick={() => setEditing(s)} aria-label={sessionLabel(s, day, now)}>
+                        <button className="session" onClick={() => setEditing({ session: s, create: false })} aria-label={sessionLabel(s, day, now)}>
                           <span className="session-time">
                             {sessionTime(s.start, day)} – {s.end ? sessionTime(s.end, day) : "сейчас"}
                           </span>
@@ -152,7 +167,7 @@ export function WeekView(props: {
         </>
       )}
 
-      {editing && <SessionDialog key={editing.id} session={editing} onClose={() => setEditing(null)} />}
+      {editing && <SessionDialog {...editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -230,8 +245,9 @@ function MomentField(props: { label: string; value: Moment; checked: boolean; on
   );
 }
 
-function SessionDialog({ session, onClose }: { session: Session; onClose: () => void }) {
-  const running = session.end === 0;
+function SessionDialog(props: { session: Session; create: boolean; onClose: () => void }) {
+  const { session, create, onClose } = props;
+  const running = !create && session.end === 0;
   const [task, setTask] = useState(session.task);
   const [start, setStart] = useState(() => toMoment(session.start));
   const [end, setEnd] = useState(() => toMoment(session.end));
@@ -256,7 +272,7 @@ function SessionDialog({ session, onClose }: { session: Session; onClose: () => 
       setError(`${startMs === null ? "Начало" : "Конец"}: укажите дату как ДД.ММ.ГГГГ и время как ЧЧ:ММ`);
       return;
     }
-    run(Tracker.UpdateSession(session.id, task, startMs, endMs));
+    run(create ? Tracker.AddSession(task, startMs, endMs) : Tracker.UpdateSession(session.id, task, startMs, endMs));
   };
 
   const edit = (set: (moment: Moment) => void) => (moment: Moment) => {
@@ -268,7 +284,7 @@ function SessionDialog({ session, onClose }: { session: Session; onClose: () => 
     <dialog ref={open} className="dialog" aria-labelledby="dialog-title" onClose={onClose}>
       <form onSubmit={save} noValidate>
         <h2 id="dialog-title" className="dialog-title">
-          Сессия
+          {create ? "Новая сессия" : "Сессия"}
         </h2>
         <label className="field">
           <span>Задача</span>
@@ -309,15 +325,17 @@ function SessionDialog({ session, onClose }: { session: Session; onClose: () => 
             </>
           ) : (
             <>
-              <button type="button" className="button danger-quiet" onClick={() => setConfirmDelete(true)}>
-                Удалить
-              </button>
+              {!create && (
+                <button type="button" className="button danger-quiet" onClick={() => setConfirmDelete(true)}>
+                  Удалить
+                </button>
+              )}
               <span className="spacer" />
               <button type="button" className="button" onClick={onClose}>
                 Отмена
               </button>
               <button type="submit" className="button primary">
-                Сохранить
+                {create ? "Добавить" : "Сохранить"}
               </button>
             </>
           )}

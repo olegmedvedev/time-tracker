@@ -57,14 +57,19 @@ func (s *store) closeDangling() error {
 	return err
 }
 
-func (s *store) insert(task string, start time.Time) (Session, error) {
-	millis := start.UnixMilli()
-	res, err := s.db.Exec(`INSERT INTO sessions (task, started_at, heartbeat_at) VALUES (?, ?, ?)`, task, millis, millis)
+// insert ignores session.ID and returns the session with the assigned one.
+func (s *store) insert(session Session, now time.Time) (Session, error) {
+	res, err := s.db.Exec(`INSERT INTO sessions (task, started_at, ended_at, heartbeat_at) VALUES (?, ?, ?, ?)`,
+		session.Task, session.Start, nullableEnd(session), now.UnixMilli())
 	if err != nil {
 		return Session{}, err
 	}
-	id, err := res.LastInsertId()
-	return Session{ID: id, Task: task, Start: millis}, err
+	session.ID, err = res.LastInsertId()
+	return session, err
+}
+
+func nullableEnd(session Session) sql.NullInt64 {
+	return sql.NullInt64{Int64: session.End, Valid: session.End != 0}
 }
 
 func (s *store) heartbeat(id int64, now time.Time) error {
@@ -73,9 +78,8 @@ func (s *store) heartbeat(id int64, now time.Time) error {
 }
 
 func (s *store) update(session Session, now time.Time) error {
-	end := sql.NullInt64{Int64: session.End, Valid: session.End != 0}
 	_, err := s.db.Exec(`UPDATE sessions SET task = ?, started_at = ?, ended_at = ?, heartbeat_at = ? WHERE id = ?`,
-		session.Task, session.Start, end, now.UnixMilli(), session.ID)
+		session.Task, session.Start, nullableEnd(session), now.UnixMilli(), session.ID)
 	return err
 }
 

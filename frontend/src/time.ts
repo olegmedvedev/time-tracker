@@ -81,6 +81,26 @@ export function editedDateTime(date: string, time: string, original: number): nu
   return parsed === original - (original % 60_000) ? original : parsed;
 }
 
+const HOUR = 3_600_000;
+
+/**
+ * Start and end to offer for a session added by hand to `day`. Today it is the
+ * hour before now (or before the running session), shortened by the previous
+ * session; on a past day it is the hour after the last session, or 09:00.
+ * Both are whole minutes that do not cut into the neighbouring sessions.
+ */
+export function defaultRange(day: string, sessions: { start: number; end: number }[], now: number): [number, number] {
+  const ceilMinute = (ms: number) => Math.ceil(ms / 60_000) * 60_000;
+  const ends = sessions.filter((s) => s.end).map((s) => ceilMinute(s.end));
+  if (dateKey(now) !== day) {
+    const start = ends.length ? Math.max(...ends) : parseDateKey(day).setHours(9);
+    return [start, start + HOUR];
+  }
+  const running = sessions.find((s) => !s.end);
+  const end = Math.floor((running ? running.start : now) / 60_000) * 60_000;
+  return [Math.max(end - HOUR, ...ends.filter((e) => e <= end)), end];
+}
+
 /** "Ctrl+Alt+T" from a keydown, or "" when it is not a usable global hotkey. */
 export function hotkeyFromEvent(e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; code: string }): string {
   const key = /^(?:Key([A-Z])|Digit(\d)|(F(?:[1-9]|1\d|2[0-4])))$/.exec(e.code);

@@ -15,6 +15,21 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * AddSession records finished work after the fact; start and end are Unix milliseconds.
+ */
+export function AddSession(task: string, start: number, end: number): $CancellablePromise<void> {
+    return $Call.ByID(4140778225, task, start, end);
+}
+
+/**
+ * CountIdleAsWork undoes the idle pause: the paused session runs again with its
+ * original start. It fails if another session was added inside the pause.
+ */
+export function CountIdleAsWork(): $CancellablePromise<void> {
+    return $Call.ByID(3213346492);
+}
+
+/**
  * DaySummary takes a local date as YYYY-MM-DD.
  */
 export function DaySummary(date: string): $CancellablePromise<$models.DaySummary> {

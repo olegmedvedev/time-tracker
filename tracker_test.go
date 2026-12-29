@@ -149,12 +149,8 @@ func TestUpdateSession(t *testing.T) {
 	tracker, _, now := testTracker(t)
 	ms := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
 	runningID := tracker.running.ID
-	earlier, err := tracker.store.insert("earlier", now.Add(-3*time.Hour))
+	earlier, err := tracker.store.insert(Session{Task: "earlier", Start: ms(3 * time.Hour), End: ms(2 * time.Hour)}, now)
 	if err != nil {
-		t.Fatal(err)
-	}
-	earlier.End = ms(2 * time.Hour)
-	if err := tracker.store.update(earlier, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -178,5 +174,121 @@ func TestUpdateSession(t *testing.T) {
 	}
 	if err := tracker.UpdateSession(runningID, "renamed", ms(2*time.Hour), ms(time.Hour)); err != nil || tracker.running != nil {
 		t.Errorf("ending the running session: running = %v, err = %v", tracker.running, err)
+	}
+}
+
+func TestAddSession(t *testing.T) {
+	tracker, _, now := testTracker(t) // running for the last hour
+	ms := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
+	<-tracker.changed
+
+	for _, tt := range []struct {
+		name       string
+		start, end int64
+		want       string
+	}{
+		{"no end", ms(3 * time.Hour), 0, "a finished session needs an end time"},
+		{"end before start", ms(2 * time.Hour), ms(3 * time.Hour), "a session must start before it ends"},
+		{"empty", ms(2 * time.Hour), ms(2 * time.Hour), "a session must start before it ends"},
+		{"future", ms(3 * time.Hour), ms(-time.Hour), "a session cannot end in the future"},
+		{"overlaps the running one", ms(2 * time.Hour), ms(30 * time.Minute), "the session overlaps another one"},
+	} {
+		if err := tracker.AddSession("x", tt.start, tt.end); err == nil || err.Error() != tt.want {
+			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
+		}
+	}
+	runningID := onlySession(t, tracker).ID
+	if len(tracker.changed) != 0 {
+		t.Error("a rejected session must not signal a change")
+	}
+
+	if err := tracker.AddSession(" offline ", ms(2*time.Hour), ms(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := tracker.store.query("ORDER BY started_at")
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("sessions = %v, %v; want two", sessions, err)
+	}
+	if got := sessions[0]; got.Task != "offline" || got.Start != ms(2*time.Hour) || got.End != ms(time.Hour) {
+		t.Errorf("added = %+v", got)
+	}
+	if len(tracker.changed) != 1 || tracker.running == nil || tracker.running.ID != runningID {
+		t.Errorf("signals = %d, running = %+v", len(tracker.changed), tracker.running)
+	}
+	if err := tracker.AddSession("x", ms(90*time.Minute), ms(80*time.Minute)); err == nil {
+		t.Error("overlap with a finished session: expected an error")
+	}
+}
+
+func TestCountIdleAsWorkReopensPausedSession(t *testing.T) {
+	for name, pause := range map[string]func(*Tracker, time.Time) error{
+		"idle": func(tracker *Tracker, now time.Time) error { return tracker.tick(now, now.Add(-10*time.Minute)) },
+		"sleep": func(tracker *Tracker, now time.Time) error {
+			tracker.lastPoll = now.Add(-10 * time.Minute)
+			return tracker.tick(now, now)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tracker, _, now := testTracker(t)
+			original := *tracker.running
+			if err := pause(tracker, now); err != nil {
+				t.Fatal(err)
+			}
+			if got := onlySession(t, tracker).End; got != now.Add(-10*time.Minute).UnixMilli() {
+				t.Fatalf("paused at %d", got)
+			}
+			// A stale poll time must not pause the reopened session again.
+			tracker.lastPoll = now.Add(-10 * time.Minute)
+			if err := tracker.CountIdleAsWork(); err != nil {
+				t.Fatal(err)
+			}
+			later := wallNow().Add(pollInterval)
+			if err := tracker.tick(later, later); err != nil {
+				t.Fatal(err)
+			}
+			if tracker.idle != nil || tracker.running == nil || *tracker.running != original {
+				t.Errorf("idle = %+v, running = %+v, want %+v", tracker.idle, tracker.running, original)
+			}
+			if got := onlySession(t, tracker); got != original {
+				t.Errorf("stored = %+v, want %+v", got, original)
+			}
+		})
+	}
+}
+
+func TestCountIdleAsWorkWithDiscardedSession(t *testing.T) {
+	tracker, _, now := testTracker(t)
+	start := tracker.running.Start
+	mustTick(t, tracker, now, now.Add(-2*time.Hour)) // no input since before the start
+	if err := tracker.CountIdleAsWork(); err != nil {
+		t.Fatal(err)
+	}
+	if got := onlySession(t, tracker); got.Task != "task" || got.Start != start || got.End != 0 || *tracker.running != got {
+		t.Errorf("stored = %+v, running = %+v, want task from %d", got, tracker.running, start)
+	}
+}
+
+func TestCountIdleAsWorkRefusals(t *testing.T) {
+	tracker, _, now := testTracker(t)
+	if err := tracker.CountIdleAsWork(); err == nil || tracker.running == nil {
+		t.Errorf("without a pause: err = %v, running = %v", err, tracker.running)
+	}
+
+	mustTick(t, tracker, now, now.Add(-10*time.Minute))
+	if err := tracker.AddSession("call", now.Add(-8*time.Minute).UnixMilli(), now.Add(-5*time.Minute).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.CountIdleAsWork(); err == nil || err.Error() != "the session overlaps another one" {
+		t.Errorf("session added inside the pause: err = %v", err)
+	}
+	if tracker.running != nil || tracker.idle == nil {
+		t.Error("a refusal must leave the pause pending")
+	}
+
+	if err := tracker.ResumeAfterIdle(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.CountIdleAsWork(); err == nil {
+		t.Error("after resuming: expected an error")
 	}
 }
