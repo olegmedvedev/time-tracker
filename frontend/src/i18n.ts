@@ -27,7 +27,6 @@ const ru = {
   countAway: "Засчитать отсутствие как работу",
 
   runningSince: (time: string) => `Идёт с ${time}`,
-  paused: "На паузе",
   stopped: "Остановлен",
   currentSession: (elapsed: string) => `Текущая сессия: ${elapsed}`,
   task: "Задача",
@@ -121,7 +120,6 @@ const en: Dict = {
   countAway: "Count time away as work",
 
   runningSince: (time) => `Running since ${time}`,
-  paused: "Paused",
   stopped: "Stopped",
   currentSession: (elapsed) => `Current session: ${elapsed}`,
   task: "Task",

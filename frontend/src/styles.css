@@ -311,7 +311,16 @@ small {
   border-radius: 12px;
 }
 
+/* A toast over the bottom edge: in the flow it would push "Now" past the window height. */
 .error-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  z-index: 1;
+  margin-bottom: 0;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -337,7 +346,17 @@ small {
   font-weight: 600;
 }
 
+.view > .idle {
+  flex: none;
+  margin: 0;
+}
+
+/* Two lines at most, so a long task name cannot grow the prompt. */
 .idle-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   margin: 2px 0 12px;
   color: var(--muted);
   font-size: 13px;
@@ -480,7 +499,8 @@ small {
 }
 
 .chip {
-  max-width: 100%;
+  /* Half the row: four chips then never take more than two rows, which is all "Now" has room for. */
+  max-width: calc(50% - 3px);
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--line);

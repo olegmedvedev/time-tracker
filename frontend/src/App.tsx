@@ -47,6 +47,12 @@ export default function App() {
     return Events.On("tracker:state", (event) => setState(event.data));
   }, []);
 
+  // The prompt fits without scrolling only on "Now", so that is where a new one opens.
+  const idlePaused = state?.idlePaused;
+  useEffect(() => {
+    if (idlePaused) setView("now");
+  }, [idlePaused]);
+
   const sessionKey = state && `${state.running}:${state.sessionId}`;
   useEffect(() => {
     // Go encodes an empty list as null.
@@ -94,7 +100,8 @@ export default function App() {
           </button>
         </header>
 
-        {state.idlePaused && <IdlePrompt state={state} now={now} onError={onError} />}
+        {/* On "Now" the prompt takes the place of the timer card, see NowView. */}
+        {state.idlePaused && view !== "now" && <IdlePrompt state={state} now={now} onError={onError} />}
         {errorBar}
 
         {view === "now" && (
@@ -156,7 +163,7 @@ function IdlePrompt({ state, now, onError }: { state: State; now: number; onErro
       <p id="idle-title" className="idle-title">
         {t.idleTitle(formatDuration((now - state.idleSince) / 1000, t.lang))}
       </p>
-      <p id="idle-text" className="idle-text">
+      <p id="idle-text" className="idle-text" title={t.idleText(t.timeOfDay.format(state.idleSince), state.idleTask)}>
         {t.idleText(t.timeOfDay.format(state.idleSince), state.idleTask)}
       </p>
       <div className="idle-actions">
@@ -206,47 +213,48 @@ function NowView(props: {
 
   return (
     <div className="view">
-      <form className={state.running ? "hero running" : "hero"} onSubmit={submit}>
-        <p className="status">
-          <span className="dot" aria-hidden="true" />
-          {state.running
-            ? t.runningSince(t.timeOfDay.format(state.startedAt))
-            : state.idlePaused
-              ? t.paused
-              : t.stopped}
-        </p>
-        <p className="timer" role="timer" aria-label={t.currentSession(elapsed)}>
-          {elapsed.slice(0, -3)}
-          <span className="timer-seconds">{elapsed.slice(-3)}</span>
-        </p>
-        <input
-          className="input"
-          aria-label={t.task}
-          placeholder={t.taskPlaceholder}
-          list={TASKS_DATALIST}
-          value={draft}
-          maxLength={200}
-          spellCheck={false}
-          autoFocus
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <div className="row">
-          {state.running && !switching ? (
-            <button type="button" className="button stop big" onClick={() => Tracker.Stop().catch(onError)}>
-              {t.stop}
-            </button>
-          ) : (
-            <button type="submit" className="button primary big">
-              {switching ? t.switchTask : t.start}
-            </button>
-          )}
-          {switching && (
-            <button type="button" className="button big narrow" onClick={() => Tracker.Stop().catch(onError)}>
-              {t.stop}
-            </button>
-          )}
-        </div>
-      </form>
+      {/* Showing both would not fit the window, and the paused timer card says nothing the prompt does not. */}
+      {state.idlePaused ? (
+        <IdlePrompt state={state} now={now} onError={onError} />
+      ) : (
+        <form className={state.running ? "hero running" : "hero"} onSubmit={submit}>
+          <p className="status">
+            <span className="dot" aria-hidden="true" />
+            {state.running ? t.runningSince(t.timeOfDay.format(state.startedAt)) : t.stopped}
+          </p>
+          <p className="timer" role="timer" aria-label={t.currentSession(elapsed)}>
+            {elapsed.slice(0, -3)}
+            <span className="timer-seconds">{elapsed.slice(-3)}</span>
+          </p>
+          <input
+            className="input"
+            aria-label={t.task}
+            placeholder={t.taskPlaceholder}
+            list={TASKS_DATALIST}
+            value={draft}
+            maxLength={200}
+            spellCheck={false}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="row">
+            {state.running && !switching ? (
+              <button type="button" className="button stop big" onClick={() => Tracker.Stop().catch(onError)}>
+                {t.stop}
+              </button>
+            ) : (
+              <button type="submit" className="button primary big">
+                {switching ? t.switchTask : t.start}
+              </button>
+            )}
+            {switching && (
+              <button type="button" className="button big narrow" onClick={() => Tracker.Stop().catch(onError)}>
+                {t.stop}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
 
       <div className="tiles">
         <button className="tile" onClick={props.onOpenToday}>
