@@ -12,7 +12,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appTitle = "Time Tracker"
+const (
+	appTitle     = "Time Tracker"
+	windowWidth  = 400
+	windowHeight = 620
+)
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -71,9 +75,16 @@ func run() error {
 	app.RegisterService(application.NewService(tracker))
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:               appTitle,
-		Width:               400,
-		Height:              620,
+		Title:  appTitle,
+		Width:  windowWidth,
+		Height: windowHeight,
+		// Windows can move the window to a monitor with another DPI at a size that
+		// is already scaled, e.g. when a display reconnects. Wails then scales it
+		// again, and the wrong size would stick. The limits are applied per DPI.
+		MinWidth:            windowWidth,
+		MaxWidth:            windowWidth,
+		MinHeight:           windowHeight,
+		MaxHeight:           windowHeight,
 		DisableResize:       true,
 		MaximiseButtonState: application.ButtonDisabled,
 		Hidden:              true,
